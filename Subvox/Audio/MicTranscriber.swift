@@ -6,12 +6,35 @@ import Speech
 /// next to the motion decoder, and to test whether whispering is enough for input.
 @MainActor @Observable
 final class MicTranscriber {
+    enum SpeechLanguage: String, CaseIterable, Identifiable {
+        case chinese = "zh-CN"
+        case english = "en-US"
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .chinese: "中文"
+            case .english: "English"
+            }
+        }
+    }
+
     private(set) var isRunning = false
     private(set) var text = ""
     private(set) var isOnDevice = false
     private(set) var error: String?
 
-    @ObservationIgnored private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
+    /// 识别语言。运行时切换会清空当前转写并重启识别任务。
+    var language: SpeechLanguage = .chinese {
+        didSet {
+            guard oldValue != language else { return }
+            clear()
+            if isRunning { startTask() }
+        }
+    }
+
+    @ObservationIgnored private var recognizer: SFSpeechRecognizer? {
+        SFSpeechRecognizer(locale: Locale(identifier: language.rawValue))
+    }
     @ObservationIgnored private let box = RequestBox()
     @ObservationIgnored private var task: SFSpeechRecognitionTask?
     @ObservationIgnored private var sinkID: UUID?
@@ -31,7 +54,7 @@ final class MicTranscriber {
             return
         }
         guard let recognizer, recognizer.isAvailable else {
-            error = "Speech recognizer unavailable."
+            error = "\(language.title) speech recognition is unavailable. Add the language under System Settings › Keyboard › Dictation."
             return
         }
 

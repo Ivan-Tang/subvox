@@ -40,13 +40,20 @@ struct TrainView: View {
                     }
                 }
             }
-            HStack {
-                TextField("Add word", text: $newWord)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(addWord)
-                Button("Add", systemImage: "plus", action: addWord)
-                    .labelStyle(.iconOnly)
-                    .disabled(newWord.trimmingCharacters(in: .whitespaces).isEmpty)
+            VStack(spacing: 8) {
+                HStack {
+                    TextField("Add word", text: $newWord)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit(addWord)
+                    Button("Add", systemImage: "plus", action: addWord)
+                        .labelStyle(.iconOnly)
+                        .disabled(newWord.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                Menu("Load preset vocabulary") {
+                    Button("中文：是 / 不是 / 下一个 / 返回 / 停") { model.loadPreset(.chineseStarter) }
+                    Button("English: yes / no / next / back / stop") { model.loadPreset(.englishStarter) }
+                }
+                .font(.caption)
             }
             .padding(10)
         }

@@ -170,7 +170,8 @@ struct DecodeView: View {
     }
 
     private var micPanel: some View {
-        GroupBox("Microphone transcript (reference)") {
+        @Bindable var transcriber = model.transcriber
+        return GroupBox("Microphone transcript (reference)") {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Button(model.audio.isRunning ? "Stop Mic" : "Start Mic") {
@@ -179,6 +180,11 @@ struct DecodeView: View {
                     LevelMeter(value: Double(model.audio.level))
                     Button("Clear", action: model.transcriber.clear)
                 }
+                Picker("Recognition language", selection: $transcriber.language) {
+                    ForEach(MicTranscriber.SpeechLanguage.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 180)
                 Text(model.transcriber.text.isEmpty ? "Whisper or speak to compare against the motion decoder." : model.transcriber.text)
                     .foregroundStyle(model.transcriber.text.isEmpty ? .secondary : .primary)
                     .textSelection(.enabled)

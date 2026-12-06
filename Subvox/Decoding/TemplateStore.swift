@@ -4,7 +4,10 @@ struct Dataset: Codable {
     var vocabulary: [String]
     var templates: [Template]
 
-    static let starter = Dataset(vocabulary: ["yes", "no", "next", "back", "stop"], templates: [])
+    /// 默认使用中文词表；英文实验协议可通过预设菜单追加。
+    static let starter = chineseStarter
+    static let chineseStarter = Dataset(vocabulary: ["是", "不是", "下一个", "返回", "停"], templates: [])
+    static let englishStarter = Dataset(vocabulary: ["yes", "no", "next", "back", "stop"], templates: [])
 }
 
 /// Persists the training set as JSON in Application Support.

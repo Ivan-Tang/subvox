@@ -144,6 +144,17 @@ final class AppModel {
         persist()
     }
 
+    /// 追加预设词表中尚不存在的词，保留已有词、模板和样本；中英词表可以并存做对照。
+    func loadPreset(_ preset: Dataset) {
+        var added = false
+        for word in preset.vocabulary where !dataset.vocabulary.contains(word) {
+            dataset.vocabulary.append(word)
+            added = true
+        }
+        if selectedWord == nil { selectedWord = dataset.vocabulary.first }
+        if added { persist() }
+    }
+
     func removeWord(_ word: String) {
         dataset.vocabulary.removeAll { $0 == word }
         dataset.templates.removeAll { $0.label == word }
