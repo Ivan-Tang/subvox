@@ -80,11 +80,19 @@ private struct VisionCard: View {
                 if let error = vision.error {
                     Text(error).font(.caption).foregroundStyle(.red)
                 }
-                feature("Lip opening", vision.latest?.lipOpen)
-                feature("Lip width", vision.latest?.lipWidth)
-                feature("Lip area", vision.latest?.lipArea)
-                feature("Roundness", vision.latest?.roundness)
-                feature("Jaw drop", vision.latest?.jawDrop)
+                HStack(alignment: .center, spacing: 16) {
+                    FacePreviewView(landmarks: vision.latestLandmarks,
+                                    placeholder: vision.faceDetected ? "Waiting for landmarks…" : status)
+                    VStack(spacing: 8) {
+                        feature("Lip opening", vision.latest?.lipOpen)
+                        feature("Lip width", vision.latest?.lipWidth)
+                        feature("Lip area", vision.latest?.lipArea)
+                        feature("Roundness", vision.latest?.roundness)
+                        feature("Jaw drop", vision.latest?.jawDrop)
+                    }
+                }
+                VisualPlot(samples: vision.history, frameTime: vision.latestFrameTime,
+                           placeholder: vision.isRunning && vision.faceDetected ? "Waiting for measurements…" : status)
             }
             .font(.callout.monospacedDigit())
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -7,7 +7,12 @@ final class VisionService {
     private(set) var isRunning = false
     private(set) var isStarting = false
     private(set) var error: String?
+    static let historyDuration: TimeInterval = 8
+
     private(set) var latest: VisualSample?
+    private(set) var latestLandmarks: FaceLandmarks?
+    private(set) var history: [VisualSample] = []
+    private(set) var latestFrameTime: TimeInterval?
     private(set) var faceDetected = false
 
     @ObservationIgnored private var recent: [VisualSample] = []
@@ -28,11 +33,16 @@ final class VisionService {
             return
         }
 
-        let camera = LipCamera { [weak self] time, faceDetected, sample in
+        let camera = LipCamera { [weak self] time, faceDetected, sample, landmarks in
             Task { @MainActor in
-                guard let self, self.runID == id else { return }
+                guard let self, self.runID == id,
+                      self.latestFrameTime.map({ $0 < time }) ?? true else { return }
+                self.latestFrameTime = time
                 self.faceDetected = faceDetected
                 self.latest = sample
+                self.latestLandmarks = landmarks
+                self.history.removeAll { $0.t < time - Self.historyDuration }
+                if let sample { self.history.append(sample) }
                 self.recent.removeAll { $0.t < time - 2 }
                 if let sample, self.recent.last.map({ $0.t < sample.t }) ?? true {
                     self.recent.append(sample)
@@ -55,6 +65,9 @@ final class VisionService {
         isRunning = false
         faceDetected = false
         latest = nil
+        latestLandmarks = nil
+        latestFrameTime = nil
+        history.removeAll()
         recent.removeAll()
     }
 
@@ -93,9 +106,9 @@ private final class LipCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDel
     private static let queue = DispatchQueue(label: "Subvox.Vision")
     private let session = AVCaptureSession()
     private let request = VNDetectFaceLandmarksRequest()
-    private let receive: @Sendable (TimeInterval, Bool, VisualSample?) -> Void
+    private let receive: @Sendable (TimeInterval, Bool, VisualSample?, FaceLandmarks?) -> Void
 
-    init(receive: @escaping @Sendable (TimeInterval, Bool, VisualSample?) -> Void) {
+    init(receive: @escaping @Sendable (TimeInterval, Bool, VisualSample?, FaceLandmarks?) -> Void) {
         self.receive = receive
     }
 
@@ -163,39 +176,47 @@ private final class LipCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDel
         do {
             try VNImageRequestHandler(cvPixelBuffer: image, orientation: .up).perform([request])
         } catch {
-            receive(time, false, nil)
+            receive(time, false, nil, nil)
             return
         }
 
         guard let face = request.results?.max(by: {
             $0.boundingBox.width * $0.boundingBox.height < $1.boundingBox.width * $1.boundingBox.height
         }) else {
-            receive(time, false, nil)
+            receive(time, false, nil, nil)
             return
         }
 
-        let sample = Self.measure(face, time: time, imageWidth: CVPixelBufferGetWidth(image),
-                                  imageHeight: CVPixelBufferGetHeight(image))
-        receive(time, true, sample)
+        let landmarks = face.landmarks.map { regions in
+            func points(_ region: VNFaceLandmarkRegion2D?) -> [NormalizedPoint] {
+                region?.normalizedPoints.map { NormalizedPoint(x: $0.x, y: $0.y) } ?? []
+            }
+            return FaceLandmarks(t: time, outerLips: points(regions.outerLips),
+                                 innerLips: points(regions.innerLips),
+                                 faceContour: points(regions.faceContour), nose: points(regions.nose))
+        }
+        let faceWidth = face.boundingBox.width * Double(CVPixelBufferGetWidth(image))
+        let faceHeight = face.boundingBox.height * Double(CVPixelBufferGetHeight(image))
+        let sample = landmarks.flatMap {
+            Self.measure($0, faceWidth: faceWidth, faceHeight: faceHeight)
+        }
+        receive(time, true, sample, landmarks)
     }
 
-    private static func measure(_ face: VNFaceObservation, time: TimeInterval,
-                                imageWidth: Int, imageHeight: Int) -> VisualSample? {
-        guard let landmarks = face.landmarks,
-              let outer = landmarks.outerLips?.normalizedPoints, outer.count >= 3,
-              let chin = landmarks.faceContour?.normalizedPoints.min(by: { $0.y < $1.y }),
+    private static func measure(_ landmarks: FaceLandmarks, faceWidth: Double,
+                                faceHeight: Double) -> VisualSample? {
+        let outer = landmarks.outerLips
+        guard faceWidth > 0, outer.count >= 3,
+              let chin = landmarks.faceContour.min(by: { $0.y < $1.y }),
               let left = outer.min(by: { $0.x < $1.x }),
               let right = outer.max(by: { $0.x < $1.x }) else { return nil }
 
-        let faceWidth = face.boundingBox.width * Double(imageWidth)
-        guard faceWidth > 0 else { return nil }
-
-        // Face-local x is already measured in face widths. Scale y into the same units.
-        let yScale = face.boundingBox.height * Double(imageHeight) / faceWidth
-        let lipPoints = (landmarks.innerLips?.normalizedPoints).flatMap { $0.count >= 2 ? $0 : nil } ?? outer
+        // x 已用人脸宽度归一化，将 y 换算成相同单位。
+        let yScale = faceHeight / faceWidth
+        let lipPoints = landmarks.innerLips.count >= 2 ? landmarks.innerLips : outer
         let lipY = lipPoints.map(\.y)
         let lipOpen = ((lipY.max() ?? 0) - (lipY.min() ?? 0)) * yScale
-        let noseY = landmarks.nose?.normalizedPoints.min(by: { $0.y < $1.y })?.y ?? 0.5
+        let noseY = landmarks.nose.min(by: { $0.y < $1.y })?.y ?? 0.5
         let lipWidth = hypot(right.x - left.x, (right.y - left.y) * yScale)
         var twiceArea = 0.0
         for index in outer.indices {
@@ -204,7 +225,7 @@ private final class LipCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDel
             twiceArea += a.x * b.y - b.x * a.y
         }
 
-        return VisualSample(t: time, lipOpen: lipOpen, lipWidth: lipWidth,
+        return VisualSample(t: landmarks.t, lipOpen: lipOpen, lipWidth: lipWidth,
                             lipArea: abs(twiceArea) * yScale / 2,
                             roundness: lipWidth / max(lipOpen, 1e-3),
                             jawDrop: (noseY - chin.y) * yScale)
