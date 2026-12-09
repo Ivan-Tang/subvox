@@ -14,6 +14,8 @@ struct MotionSample: Codable, Hashable, Sendable {
     var gx: Double, gy: Double, gz: Double
     // Attitude quaternion.
     var qw: Double, qx: Double, qy: Double, qz: Double
+    /// 摄像头关闭或该时刻没有可用人脸特征时为 nil。
+    var visual: VisualSample? = nil
 
     init(_ m: CMDeviceMotion) {
         t = m.timestamp

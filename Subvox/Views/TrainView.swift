@@ -143,9 +143,15 @@ private struct EvaluationPanel: View {
                     FeatureToggle(title: "Acceleration", option: .acceleration)
                     FeatureToggle(title: "Rotation", option: .rotation)
                     FeatureToggle(title: "Attitude", option: .attitude)
+                    FeatureToggle(title: "Vision", option: .visual)
                     Spacer()
                     Button(model.isEvaluating ? "Evaluating…" : "Evaluate") { model.evaluate() }
                         .disabled(model.isEvaluating || model.featureSet.isEmpty)
+                }
+                if !model.vision.isRunning {
+                    Text("请先在 Sensors 页开启摄像头，以采集新的视觉特征。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 if let result = model.evaluation {
                     EvaluationResultView(result: result)
@@ -153,6 +159,11 @@ private struct EvaluationPanel: View {
                     Text("Needs ≥ 2 words with ≥ 2 takes each. Each take is classified against all the others; the same is repeated with shuffled labels to show what chance looks like.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    if model.classifier == nil && model.featureSet.contains(.visual) {
+                        Text("视觉模式只使用开启摄像头后录制的样本。请为至少两个词各录制两条样本。")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

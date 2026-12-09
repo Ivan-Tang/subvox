@@ -8,6 +8,7 @@ struct FeatureSet: OptionSet, Codable, Hashable, Sendable {
     static let acceleration = FeatureSet(rawValue: 1 << 0)
     static let rotation = FeatureSet(rawValue: 1 << 1)
     static let attitude = FeatureSet(rawValue: 1 << 2)
+    static let visual = FeatureSet(rawValue: 1 << 3)
     static let all: FeatureSet = [.acceleration, .rotation, .attitude]
 }
 
@@ -41,12 +42,16 @@ enum MotionFeatures {
     /// Per-frame feature vectors, mean-centered per channel (removes posture/heading bias).
     static func frames(_ samples: [MotionSample], set: FeatureSet) -> [[Double]] {
         guard let origin = samples.first else { return [] }
+        let includeVisual = set.contains(.visual) && samples.allSatisfy { $0.visual != nil }
         var frames = samples.map { s -> [Double] in
             var v: [Double] = []
             if set.contains(.acceleration) { v += [s.ax, s.ay, s.az] }
             if set.contains(.rotation) { v += [s.rx, s.ry, s.rz] }
             if set.contains(.attitude) {
                 v += [wrapped(s.pitch - origin.pitch), wrapped(s.roll - origin.roll), wrapped(s.yaw - origin.yaw)]
+            }
+            if includeVisual, let visual = s.visual {
+                v += [visual.lipOpen, visual.lipWidth, visual.lipArea, visual.roundness, visual.jawDrop]
             }
             return v
         }

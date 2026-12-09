@@ -39,12 +39,15 @@ struct TemplateClassifier: Sendable {
 
     init?(templates: [Template], featureSet: FeatureSet) {
         guard !featureSet.isEmpty else { return nil }
-        let raw = templates.map { MotionFeatures.frames(MotionFeatures.trim($0.samples), set: featureSet) }
-        guard Set(templates.map(\.label)).count >= 2 else { return nil }
+        let eligible = featureSet.contains(.visual)
+            ? templates.filter { $0.samples.allSatisfy { $0.visual != nil } }
+            : templates
+        guard Set(eligible.map(\.label)).count >= 2 else { return nil }
+        let raw = eligible.map { MotionFeatures.frames(MotionFeatures.trim($0.samples), set: featureSet) }
         let scales = MotionFeatures.channelScales(raw)
         self.featureSet = featureSet
         self.scales = scales
-        self.entries = zip(templates, raw).map { ($0.label, MotionFeatures.scaled($1, by: scales)) }
+        self.entries = zip(eligible, raw).map { ($0.label, MotionFeatures.scaled($1, by: scales)) }
     }
 
     func rank(_ samples: [MotionSample]) -> [RankedLabel] {
@@ -87,11 +90,14 @@ struct Evaluation: Sendable {
     var templateCount: Int
 
     static func run(templates: [Template], featureSet: FeatureSet, permutations: Int = 500) -> Evaluation? {
-        let labels = Array(Set(templates.map(\.label))).sorted()
-        let counts = Dictionary(grouping: templates, by: \.label).mapValues(\.count)
+        let eligible = featureSet.contains(.visual)
+            ? templates.filter { $0.samples.allSatisfy { $0.visual != nil } }
+            : templates
+        let labels = Array(Set(eligible.map(\.label))).sorted()
+        let counts = Dictionary(grouping: eligible, by: \.label).mapValues(\.count)
         guard labels.count >= 2, counts.values.allSatisfy({ $0 >= 2 }), !featureSet.isEmpty else { return nil }
 
-        let raw = templates.map { MotionFeatures.frames(MotionFeatures.trim($0.samples), set: featureSet) }
+        let raw = eligible.map { MotionFeatures.frames(MotionFeatures.trim($0.samples), set: featureSet) }
         let scales = MotionFeatures.channelScales(raw)
         let seqs = raw.map { MotionFeatures.scaled($0, by: scales) }
         let n = seqs.count
@@ -107,7 +113,7 @@ struct Evaluation: Sendable {
         }
 
         let index = Dictionary(uniqueKeysWithValues: labels.enumerated().map { ($1, $0) })
-        let truth = templates.map { index[$0.label]! }
+        let truth = eligible.map { index[$0.label]! }
 
         func leaveOneOut(_ assignment: [Int]) -> [Int] {
             (0..<n).map { i in

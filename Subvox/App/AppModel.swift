@@ -75,8 +75,12 @@ final class AppModel {
     }
 
     private func ingest(_ sample: MotionSample) {
-        capture.ingest(sample)
-        recorder.record(sample)
+        var enriched = sample
+        if vision.isRunning {
+            enriched.visual = vision.features(at: sample.t)
+        }
+        capture.ingest(enriched)
+        recorder.record(enriched)
     }
 
     private func syncCaptureMode() {

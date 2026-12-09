@@ -2,6 +2,25 @@ import XCTest
 @testable import Subvox
 
 final class DecodingTests: XCTestCase {
+    func testLegacyDatasetDecodesWithoutVisual() throws {
+        let template = Template(label: "是", samples: [MotionSample(t: 1)])
+        let data = try JSONEncoder().encode(Dataset(vocabulary: ["是"], templates: [template]))
+        let json = try XCTUnwrap(String(data: data, encoding: .utf8))
+        XCTAssertFalse(json.contains("visual"))
+        let decoded = try JSONDecoder().decode(Dataset.self, from: Data(json.utf8))
+        XCTAssertNil(decoded.templates[0].samples[0].visual)
+    }
+
+    func testVisualFramesRequireCompleteSegment() {
+        var samples = [MotionSample(t: 0), MotionSample(t: 1)]
+        samples[0].visual = VisualSample(t: 0, lipOpen: 1, lipWidth: 2, lipArea: 3, roundness: 4, jawDrop: 5)
+        let set: FeatureSet = [.rotation, .visual]
+        XCTAssertEqual(MotionFeatures.frames(samples, set: set).map(\.count), [3, 3])
+        samples[1].visual = VisualSample(t: 1, lipOpen: 2, lipWidth: 3, lipArea: 4, roundness: 5, jawDrop: 6)
+        XCTAssertEqual(MotionFeatures.frames(samples, set: set).map(\.count), [8, 8])
+        XCTAssertEqual(FeatureSet.all.rawValue, 7)
+    }
+
     /// A synthetic "word": a burst of rotation at `frequency` cycles over the segment.
     private func take(_ frequency: Double, axis: Int, frames: Int = 30, noise: Double = 0.01) -> [MotionSample] {
         (0..<frames).map { i in
@@ -17,6 +36,47 @@ final class DecodingTests: XCTestCase {
             }
             return MotionSample(t: t, rotation: rotation)
         }
+    }
+
+    private func visualTake(_ frequency: Double, axis: Int) -> [MotionSample] {
+        take(frequency, axis: axis, noise: 0).map { sample in
+            var sample = sample
+            sample.visual = VisualSample(t: sample.t, lipOpen: frequency, lipWidth: 1,
+                                         lipArea: frequency, roundness: 1, jawDrop: frequency)
+            return sample
+        }
+    }
+
+    func testVisualClassifierUsesOnlyCompleteVisualTemplates() throws {
+        let templates = [
+            Template(label: "legacyA", samples: take(2, axis: 0)),
+            Template(label: "legacyB", samples: take(3, axis: 1)),
+            Template(label: "visualA", samples: visualTake(2, axis: 0)),
+            Template(label: "visualB", samples: visualTake(3, axis: 1))
+        ]
+        let classifier = try XCTUnwrap(TemplateClassifier(templates: templates, featureSet: [.rotation, .visual]))
+        XCTAssertEqual(classifier.labels, ["visualA", "visualB"])
+        XCTAssertEqual(classifier.rank(visualTake(2, axis: 0)).map(\.label).sorted(), ["visualA", "visualB"])
+        XCTAssertNil(Evaluation.run(templates: templates, featureSet: [.rotation, .visual], permutations: 1))
+        let evaluation = try XCTUnwrap(Evaluation.run(
+            templates: templates + Array(templates.suffix(2)), featureSet: [.rotation, .visual], permutations: 1))
+        XCTAssertEqual(evaluation.labels, ["visualA", "visualB"])
+        XCTAssertEqual(evaluation.templateCount, 4)
+    }
+
+    func testVisualClassifierRejectsLegacyTemplates() {
+        let legacy = [Template(label: "yes", samples: take(2, axis: 0)),
+                      Template(label: "no", samples: take(3, axis: 1))]
+        XCTAssertNil(TemplateClassifier(templates: legacy, featureSet: [.rotation, .visual]))
+        XCTAssertNil(Evaluation.run(templates: legacy, featureSet: [.rotation, .visual], permutations: 1))
+    }
+
+    func testIMUClassifierStillUsesLegacyTemplates() throws {
+        let legacy = [Template(label: "yes", samples: take(2, axis: 0)),
+                      Template(label: "no", samples: take(3, axis: 1))]
+        let classifier = try XCTUnwrap(TemplateClassifier(templates: legacy, featureSet: .rotation))
+        XCTAssertEqual(classifier.labels, ["no", "yes"])
+        XCTAssertEqual(classifier.rank(take(2, axis: 0, noise: 0)).count, 2)
     }
 
     func testDTWIdenticalIsZeroAndWarpTolerant() {

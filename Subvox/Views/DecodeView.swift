@@ -9,7 +9,10 @@ struct DecodeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if model.classifier == nil {
-                    Label("Train at least two words in the Train tab first.", systemImage: "exclamationmark.triangle")
+                    Label(model.featureSet.contains(.visual)
+                          ? "请先为至少两个词录制样本。视觉模式只使用开启摄像头后录制的样本。"
+                          : "Train at least two words in the Train tab first.",
+                          systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.orange)
                 }
                 controls
@@ -35,6 +38,19 @@ struct DecodeView: View {
                 }
                 .pickerStyle(.segmented)
                 .frame(maxWidth: 320)
+
+                Toggle("Vision", isOn: Binding(
+                    get: { model.featureSet.contains(.visual) },
+                    set: { on in
+                        if on { model.featureSet.insert(.visual) }
+                        else { model.featureSet.remove(.visual) }
+                    }))
+                    .toggleStyle(.checkbox)
+                if !model.vision.isRunning {
+                    Text("请先在 Sensors 页开启摄像头，以采集新的视觉特征。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
 
                 if model.decodeMode == .hold {
                     HoldToCaptureButton(
