@@ -39,11 +39,14 @@ struct MotionSample: Codable, Hashable, Sendable {
         (qw, qx, qy, qz) = (1, 0, 0, 0)
     }
 
-    static let csvHeader = "t,ax,ay,az,rx,ry,rz,pitch,roll,yaw,gx,gy,gz,qw,qx,qy,qz"
+    /// visual 为 nil 时，末尾五列写为空字段（CSV 中为逗号分隔的空值）。
+    static let csvHeader = "t,ax,ay,az,rx,ry,rz,pitch,roll,yaw,gx,gy,gz,qw,qx,qy,qz,lip_open,lip_width,lip_area,roundness,jaw_drop"
 
     func csvRow(relativeTo t0: TimeInterval) -> String {
-        [t - t0, ax, ay, az, rx, ry, rz, pitch, roll, yaw, gx, gy, gz, qw, qx, qy, qz]
+        let motion = [t - t0, ax, ay, az, rx, ry, rz, pitch, roll, yaw, gx, gy, gz, qw, qx, qy, qz]
             .map { String(format: "%.6f", $0) }
-            .joined(separator: ",")
+        let vision = visual.map { [$0.lipOpen, $0.lipWidth, $0.lipArea, $0.roundness, $0.jawDrop]
+            .map { String(format: "%.6f", $0) } } ?? Array(repeating: "", count: 5)
+        return (motion + vision).joined(separator: ",")
     }
 }

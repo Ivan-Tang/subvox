@@ -50,6 +50,8 @@ Suggested runs: the same 5-word script under **Normal speech**, **Whisper** and 
 
 The training set lives at `~/Library/Application Support/Subvox/dataset.json`.
 
+摄像头采集、Vision 特征开关及 `motion.csv` 视觉列的使用说明见 [Vision 使用说明](docs/vision-usage.md)。
+
 ## Known limits
 
 - Headphone motion is processed and low-rate (roughly 25 Hz on AirPods). The speech-detecting accelerometer and the inward mic are not exposed. Expect jaw and head movement, not vocal vibration.
