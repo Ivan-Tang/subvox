@@ -106,6 +106,7 @@ private final class LipCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDel
     private static let queue = DispatchQueue(label: "Subvox.Vision")
     private let session = AVCaptureSession()
     private let request = VNDetectFaceLandmarksRequest()
+    private var smoother = VisualSmoother()
     private let receive: @Sendable (TimeInterval, Bool, VisualSample?, FaceLandmarks?) -> Void
 
     init(receive: @escaping @Sendable (TimeInterval, Bool, VisualSample?, FaceLandmarks?) -> Void) {
@@ -121,10 +122,14 @@ private final class LipCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDel
     }
 
     func stop() {
-        Self.queue.async { self.session.stopRunning() }
+        Self.queue.async {
+            self.session.stopRunning()
+            self.smoother.reset()
+        }
     }
 
     private func startOnQueue() -> String? {
+        smoother.reset()
         guard let device = AVCaptureDevice.default(for: .video) else { return "找不到摄像头。" }
         do {
             try configure(device)
@@ -200,7 +205,10 @@ private final class LipCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDel
         let sample = landmarks.flatMap {
             Self.measure($0, faceWidth: faceWidth, faceHeight: faceHeight)
         }
-        receive(time, true, sample, landmarks)
+        // 标量从原始关键点计算，各自只滤波一次。
+        let smoothSample = sample.map { smoother.filter($0) }
+        let smoothLandmarks = landmarks.map { smoother.filter($0) }
+        receive(time, true, smoothSample, smoothLandmarks)
     }
 
     private static func measure(_ landmarks: FaceLandmarks, faceWidth: Double,
