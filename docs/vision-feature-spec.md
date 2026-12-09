@@ -275,6 +275,21 @@ if includeVisual, let v = s.visual {
 6. 不要修改 `MotionSample`、`MotionFeatures`、`TemplateClassifier`、`DTW`、`CaptureController`。
 7. 验收：开启摄像头后，预览轮廓随嘴部动作变化；5 条曲线持续滚动；关闭摄像头后预览和曲线清空；构建和测试通过。
 
+### P3.1：视觉信号平滑（去抖）
+
+问题：逐帧 Vision 关键点和 5 个特征存在高频抖动，实时预览和曲线明显不稳。
+
+要求：
+
+1. 新增 `OneEuroFilter`（时间域低通，自适应截止频率），参数建议 `minCutoff = 1.0`、`beta = 0.5`、`dCutoff = 1.0`；也可先做 3 点中值滤波再去抖。
+2. 对 `FaceLandmarks` 的每个关键点坐标按索引分别滤波；对 `VisualSample` 的 5 个标量分别滤波。关键点数量变化时重置该区域的滤波状态。
+3. 滤波在 `LipCamera` 的串行队列内、`receive` 之前完成，保证线程安全。
+4. **显示和采集使用同一份滤波后的值**：`VisualSample` 进入 `history`、`latest`、`dataset.json` 和 `motion.csv` 的都是平滑值，避免训练数据与预览不一致。
+5. 摄像头启动/停止时重置所有滤波器，避免跨会话污染。
+6. 不改变 `VisualSample` / `FaceLandmarks` 的结构和 CSV 列。
+7. 增加测试：对含高频噪声的常量序列滤波后，尾部方差显著下降；`reset()` 后输出从新状态开始；快速阶跃输入仍能在一个合理时间内跟上（不过度延迟）。
+8. 验收：Sensors 页预览轮廓和 5 条曲线明显更稳；快速张嘴时仍能跟上。
+
 ### P2：录制与文档
 
 1. `SessionRecorder` 的 CSV 增加视觉列；
