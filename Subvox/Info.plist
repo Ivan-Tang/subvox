@@ -22,6 +22,8 @@
 	<string>1</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.developer-tools</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Subvox 使用摄像头提取唇部几何特征，与头部运动数据融合，用于无声口型识别研究。画面仅在本地处理，不会保存或上传。</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Subvox records microphone audio alongside motion data and transcribes whispered speech for comparison.</string>
 	<key>NSMotionUsageDescription</key>

@@ -15,6 +15,8 @@ struct SensorsView: View {
                     MicrophoneCard()
                 }
 
+                VisionCard(vision: model.vision)
+
                 GroupBox("Live motion (last 8 s)") {
                     VStack(spacing: 12) {
                         SignalPlot(title: "User acceleration (g)", samples: motion.history,
@@ -53,6 +55,45 @@ struct SensorsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(6)
         }
+    }
+}
+
+private struct VisionCard: View {
+    let vision: VisionService
+
+    private var status: String {
+        if vision.isStarting { return "Starting camera…" }
+        if !vision.isRunning { return "Camera off" }
+        return vision.faceDetected ? "Face detected" : "No face detected"
+    }
+
+    var body: some View {
+        GroupBox("Vision") {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Button(vision.isRunning ? "Stop Camera" : "Start Camera") {
+                        Task { await vision.toggle() }
+                    }
+                    .disabled(vision.isStarting)
+                    Text(status).foregroundStyle(.secondary)
+                }
+                if let error = vision.error {
+                    Text(error).font(.caption).foregroundStyle(.red)
+                }
+                feature("Lip opening", vision.latest?.lipOpen)
+                feature("Lip width", vision.latest?.lipWidth)
+                feature("Lip area", vision.latest?.lipArea)
+                feature("Roundness", vision.latest?.roundness)
+                feature("Jaw drop", vision.latest?.jawDrop)
+            }
+            .font(.callout.monospacedDigit())
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(6)
+        }
+    }
+
+    private func feature(_ label: String, _ value: Double?) -> some View {
+        LabeledContent(label, value: value.map { String(format: "%.3f", $0) } ?? "—")
     }
 }
 

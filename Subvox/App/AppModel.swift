@@ -23,6 +23,7 @@ final class AppModel {
         }
     }
 
+    let vision = VisionService()
     let motion = HeadphoneMotionService()
     let audio = AudioService()
     let transcriber = MicTranscriber()
