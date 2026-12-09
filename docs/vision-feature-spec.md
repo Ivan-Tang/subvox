@@ -240,6 +240,21 @@ if includeVisual, let v = s.visual {
    - 纯 IMU 分类器仍能使用旧模板。
 4. 如果分类器因过滤为 nil，Train/Decode 的提示文案要说明“视觉模式只使用开启摄像头后录制的样本”。
 
+### P1.2：容忍少量视觉丢帧（重要）
+
+实际录制发现：嘴唇闭合（如“是”）时 `innerLips` 容易检测失败，或录制开头视觉缓冲未就绪，导致模板中少量帧没有 `visual`，被 `allSatisfy` 整段排除。
+
+要求：
+
+1. `VisionService.measure`：`innerLips` 缺失时，用 `outerLips` 的上下唇中点距离近似 `lipOpen`；只有 `outerLips` 或面部轮廓缺失时才丢弃该帧。
+2. `VisionService.features(at:)`：端点保持容差从 100 ms 放宽到 250 ms。
+3. `MotionFeatures.frames`：视觉模式下，对缺失 `visual` 的样本做前向/后向填充（使用最近的有效视觉值），保证所有帧维度一致；不要用 0 填充。
+4. `TemplateClassifier` / `Evaluation` 的视觉过滤条件：从 `allSatisfy { visual != nil }` 改为“模板中至少 70% 的样本有原始 visual”。
+5. 增加测试：
+   - 一个模板 10 帧中 8 帧有视觉，视觉模式下仍可使用；
+   - 只有 50% 帧有视觉的模板被排除；
+   - 填充后所有帧维度一致。
+
 ### P2：录制与文档
 
 1. `SessionRecorder` 的 CSV 增加视觉列；
