@@ -10,6 +10,10 @@ struct Template: Codable, Identifiable, Hashable, Sendable {
         guard let first = samples.first, let last = samples.last else { return 0 }
         return last.t - first.t
     }
+
+    var hasSufficientVisual: Bool {
+        !samples.isEmpty && samples.filter { $0.visual != nil }.count * 10 >= samples.count * 7
+    }
 }
 
 struct RankedLabel: Identifiable, Hashable, Sendable {
@@ -40,7 +44,7 @@ struct TemplateClassifier: Sendable {
     init?(templates: [Template], featureSet: FeatureSet) {
         guard !featureSet.isEmpty else { return nil }
         let eligible = featureSet.contains(.visual)
-            ? templates.filter { $0.samples.allSatisfy { $0.visual != nil } }
+            ? templates.filter(\.hasSufficientVisual)
             : templates
         guard Set(eligible.map(\.label)).count >= 2 else { return nil }
         let raw = eligible.map { MotionFeatures.frames(MotionFeatures.trim($0.samples), set: featureSet) }
@@ -91,7 +95,7 @@ struct Evaluation: Sendable {
 
     static func run(templates: [Template], featureSet: FeatureSet, permutations: Int = 500) -> Evaluation? {
         let eligible = featureSet.contains(.visual)
-            ? templates.filter { $0.samples.allSatisfy { $0.visual != nil } }
+            ? templates.filter(\.hasSufficientVisual)
             : templates
         let labels = Array(Set(eligible.map(\.label))).sorted()
         let counts = Dictionary(grouping: eligible, by: \.label).mapValues(\.count)

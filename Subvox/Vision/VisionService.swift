@@ -62,10 +62,10 @@ final class VisionService {
         if isRunning || isStarting { stop() } else { await start() }
     }
 
-    /// Interpolates within the buffer and holds the nearest endpoint for up to 100 ms.
+    /// Interpolates within the buffer and holds the nearest endpoint for up to 250 ms.
     func features(at t: TimeInterval) -> VisualSample? {
         guard t.isFinite, let first = recent.first, let last = recent.last,
-              t >= first.t - 0.1, t <= last.t + 0.1 else { return nil }
+              t >= first.t - 0.25, t <= last.t + 0.25 else { return nil }
 
         var endpoint = t <= first.t ? first : last
         guard t > first.t, t < last.t,
@@ -183,9 +183,7 @@ private final class LipCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDel
                                 imageWidth: Int, imageHeight: Int) -> VisualSample? {
         guard let landmarks = face.landmarks,
               let outer = landmarks.outerLips?.normalizedPoints, outer.count >= 3,
-              let inner = landmarks.innerLips?.normalizedPoints, inner.count >= 2,
               let chin = landmarks.faceContour?.normalizedPoints.min(by: { $0.y < $1.y }),
-              let noseTip = landmarks.nose?.normalizedPoints.min(by: { $0.y < $1.y }),
               let left = outer.min(by: { $0.x < $1.x }),
               let right = outer.max(by: { $0.x < $1.x }) else { return nil }
 
@@ -194,8 +192,10 @@ private final class LipCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDel
 
         // Face-local x is already measured in face widths. Scale y into the same units.
         let yScale = face.boundingBox.height * Double(imageHeight) / faceWidth
-        let innerY = inner.map(\.y)
-        let lipOpen = ((innerY.max() ?? 0) - (innerY.min() ?? 0)) * yScale
+        let lipPoints = (landmarks.innerLips?.normalizedPoints).flatMap { $0.count >= 2 ? $0 : nil } ?? outer
+        let lipY = lipPoints.map(\.y)
+        let lipOpen = ((lipY.max() ?? 0) - (lipY.min() ?? 0)) * yScale
+        let noseY = landmarks.nose?.normalizedPoints.min(by: { $0.y < $1.y })?.y ?? 0.5
         let lipWidth = hypot(right.x - left.x, (right.y - left.y) * yScale)
         var twiceArea = 0.0
         for index in outer.indices {
@@ -207,6 +207,6 @@ private final class LipCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDel
         return VisualSample(t: time, lipOpen: lipOpen, lipWidth: lipWidth,
                             lipArea: abs(twiceArea) * yScale / 2,
                             roundness: lipWidth / max(lipOpen, 1e-3),
-                            jawDrop: (noseTip.y - chin.y) * yScale)
+                            jawDrop: (noseY - chin.y) * yScale)
     }
 }

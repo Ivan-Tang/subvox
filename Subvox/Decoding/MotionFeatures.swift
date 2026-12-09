@@ -42,15 +42,29 @@ enum MotionFeatures {
     /// Per-frame feature vectors, mean-centered per channel (removes posture/heading bias).
     static func frames(_ samples: [MotionSample], set: FeatureSet) -> [[Double]] {
         guard let origin = samples.first else { return [] }
-        let includeVisual = set.contains(.visual) && samples.allSatisfy { $0.visual != nil }
-        var frames = samples.map { s -> [Double] in
+        let includeVisual = set.contains(.visual)
+        guard !includeVisual || samples.contains(where: { $0.visual != nil }) else { return [] }
+        var filledVisual = samples.map(\.visual)
+        if includeVisual {
+            var nearest: VisualSample?
+            for i in filledVisual.indices {
+                if let visual = filledVisual[i] { nearest = visual }
+                else { filledVisual[i] = nearest }
+            }
+            nearest = nil
+            for i in filledVisual.indices.reversed() {
+                if let visual = samples[i].visual { nearest = visual }
+                else if filledVisual[i] == nil { filledVisual[i] = nearest }
+            }
+        }
+        var frames = samples.enumerated().map { i, s -> [Double] in
             var v: [Double] = []
             if set.contains(.acceleration) { v += [s.ax, s.ay, s.az] }
             if set.contains(.rotation) { v += [s.rx, s.ry, s.rz] }
             if set.contains(.attitude) {
                 v += [wrapped(s.pitch - origin.pitch), wrapped(s.roll - origin.roll), wrapped(s.yaw - origin.yaw)]
             }
-            if includeVisual, let visual = s.visual {
+            if includeVisual, let visual = filledVisual[i] {
                 v += [visual.lipOpen, visual.lipWidth, visual.lipArea, visual.roundness, visual.jawDrop]
             }
             return v

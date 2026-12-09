@@ -11,14 +11,34 @@ final class DecodingTests: XCTestCase {
         XCTAssertNil(decoded.templates[0].samples[0].visual)
     }
 
-    func testVisualFramesRequireCompleteSegment() {
-        var samples = [MotionSample(t: 0), MotionSample(t: 1)]
-        samples[0].visual = VisualSample(t: 0, lipOpen: 1, lipWidth: 2, lipArea: 3, roundness: 4, jawDrop: 5)
-        let set: FeatureSet = [.rotation, .visual]
-        XCTAssertEqual(MotionFeatures.frames(samples, set: set).map(\.count), [3, 3])
-        samples[1].visual = VisualSample(t: 1, lipOpen: 2, lipWidth: 3, lipArea: 4, roundness: 5, jawDrop: 6)
-        XCTAssertEqual(MotionFeatures.frames(samples, set: set).map(\.count), [8, 8])
+    func testVisualFramesFillMissingValuesAtBothEnds() {
+        var samples = (0..<5).map { MotionSample(t: Double($0)) }
+        samples[1].visual = VisualSample(t: 1, lipOpen: 2, lipWidth: 1, lipArea: 1, roundness: 1, jawDrop: 1)
+        samples[3].visual = VisualSample(t: 3, lipOpen: 4, lipWidth: 1, lipArea: 1, roundness: 1, jawDrop: 1)
+        let frames = MotionFeatures.frames(samples, set: [.rotation, .visual])
+        XCTAssertEqual(frames.map(\.count), [8, 8, 8, 8, 8])
+        for (actual, expected) in zip(frames.map { $0[3] }, [-0.8, -0.8, -0.8, 1.2, 1.2]) {
+            XCTAssertEqual(actual, expected, accuracy: 1e-12)
+        }
+        XCTAssertTrue(MotionFeatures.frames([MotionSample(t: 0)], set: [.rotation, .visual]).isEmpty)
         XCTAssertEqual(FeatureSet.all.rawValue, 7)
+    }
+
+    func testVisualEligibilityUsesOriginalSeventyPercent() throws {
+        func partial(_ frequency: Double, axis: Int, count: Int) -> Template {
+            var samples = Array(visualTake(frequency, axis: axis).prefix(10))
+            for i in count..<samples.count { samples[i].visual = nil }
+            return Template(label: axis == 0 ? "yes" : "no", samples: samples)
+        }
+        let good = [partial(2, axis: 0, count: 8), partial(3, axis: 1, count: 8)]
+        let bad = [partial(2, axis: 0, count: 5), partial(3, axis: 1, count: 5)]
+        let set: FeatureSet = [.rotation, .visual]
+        let classifier = try XCTUnwrap(TemplateClassifier(templates: good + bad, featureSet: set))
+        XCTAssertEqual(classifier.labels, ["no", "yes"])
+        XCTAssertNil(TemplateClassifier(templates: bad, featureSet: set))
+        let evaluation = try XCTUnwrap(Evaluation.run(templates: good + good + bad, featureSet: set, permutations: 1))
+        XCTAssertEqual(evaluation.templateCount, 4)
+        XCTAssertNil(Evaluation.run(templates: good + bad, featureSet: set, permutations: 1))
     }
 
     /// A synthetic "word": a burst of rotation at `frequency` cycles over the segment.
