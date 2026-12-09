@@ -255,6 +255,26 @@ if includeVisual, let v = s.visual {
    - 只有 50% 帧有视觉的模板被排除；
    - 填充后所有帧维度一致。
 
+### P3：视觉实时可视化
+
+目标：在 Sensors 页实时显示面部/嘴部关键点和 5 条视觉特征曲线，风格与现有 IMU `SignalPlot` 一致。
+
+要求：
+
+1. 新增 `NormalizedPoint`（`x`、`y`，`Sendable`、`Hashable`）和 `FaceLandmarks`（`t`、`outerLips`、`innerLips`、`faceContour`、`nose`，均为 `[NormalizedPoint]`）。
+2. `VisionService` 增加：
+   - `private(set) var latestLandmarks: FaceLandmarks?`，只保留最新一帧，不持久化；
+   - `private(set) var history: [VisualSample]`，最近 8 秒，参与 `@Observable`，用于绘制曲线；
+   - 关闭摄像头时清空两者。
+3. `LipCamera` 的回调改为同时返回 `VisualSample?` 和 `FaceLandmarks?`；`measure` 保留当前已提取的关键点，不要为了预览额外增加检测成本。
+4. Sensors 页 `VisionCard` 增加：
+   - `FacePreviewView`：用 `Canvas` 绘制外唇、内唇轮廓（闭合多边形），以及面部轮廓、下巴、鼻尖点；Vision 归一化坐标 y 向上，绘制时注意翻转；
+   - `VisualPlot`：5 条曲线（lipOpen、lipWidth、lipArea、roundness、jawDrop），最近 8 秒，配色与现有 `SignalPlot` 风格一致；
+   - 摄像头关闭或无脸时显示占位文案，不崩溃。
+5. 隐私：关键点只在内存中用于绘制，不写入 `dataset.json`、`motion.csv` 或任何 session 文件。
+6. 不要修改 `MotionSample`、`MotionFeatures`、`TemplateClassifier`、`DTW`、`CaptureController`。
+7. 验收：开启摄像头后，预览轮廓随嘴部动作变化；5 条曲线持续滚动；关闭摄像头后预览和曲线清空；构建和测试通过。
+
 ### P2：录制与文档
 
 1. `SessionRecorder` 的 CSV 增加视觉列；
