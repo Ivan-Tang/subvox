@@ -226,6 +226,20 @@ if includeVisual, let v = s.visual {
    - 关闭摄像头时 Evaluate 仍按纯 IMU 工作；
    - `xcodebuild test` 全部通过。
 
+### P1.1：修复混合模板的维度一致性（重要）
+
+问题：旧模板没有 `visual` 字段，新模板有。当 `featureSet` 含 `.visual` 时，`TemplateClassifier` 和 `Evaluation` 会得到 6 维和 11 维混合序列；`channelScales` 以第一个序列的维度为准，`DTW` 又按较短维度比较，导致视觉通道被**静默忽略**。
+
+要求：
+
+1. `TemplateClassifier.init?(templates:featureSet:)`：当 `featureSet.contains(.visual)` 时，只使用满足 `samples.allSatisfy { $0.visual != nil }` 的模板；过滤后标签数不足 2 时返回 nil。
+2. `Evaluation.run`：同样过滤；过滤后不满足“≥2 词、每词 ≥2 条”时返回 nil。
+3. 增加测试：
+   - 混合 2 个无视觉模板 + 2 个有视觉模板，`featureSet` 含 `.visual` 时，分类器只使用有视觉的模板；
+   - 只有旧模板时，视觉分类器返回 nil；
+   - 纯 IMU 分类器仍能使用旧模板。
+4. 如果分类器因过滤为 nil，Train/Decode 的提示文案要说明“视觉模式只使用开启摄像头后录制的样本”。
+
 ### P2：录制与文档
 
 1. `SessionRecorder` 的 CSV 增加视觉列；
