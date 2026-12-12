@@ -38,12 +38,13 @@ private struct RecordToolbarButton: View {
     var body: some View {
         let recorder = model.recorder
         Button {
-            recorder.isRecording ? recorder.stop() : recorder.start(audio: model.audio)
+            recorder.isRecording ? recorder.stop() : recorder.start(audio: model.audio, vision: model.vision)
         } label: {
             Label(recorder.isRecording ? "Stop Recording" : "Record Session",
                   systemImage: recorder.isRecording ? "stop.circle.fill" : "record.circle")
         }
         .tint(recorder.isRecording ? .red : nil)
-        .help("Record synchronized motion CSV + audio to ~/Documents/Subvox/Sessions")
+        .disabled(recorder.isFinalizing)
+        .help("Record motion and enabled audio or camera video to ~/Documents/Subvox/Sessions")
     }
 }

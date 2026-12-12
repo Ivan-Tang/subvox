@@ -75,6 +75,10 @@ final class VisionService {
         if isRunning || isStarting { stop() } else { await start() }
     }
 
+    func recordVideo(to writer: SessionVideoWriter) {
+        camera?.recordVideo(to: writer)
+    }
+
     /// Interpolates within the buffer and holds the nearest endpoint for up to 250 ms.
     func features(at t: TimeInterval) -> VisualSample? {
         guard t.isFinite, let first = recent.first, let last = recent.last,
@@ -107,6 +111,7 @@ private final class LipCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDel
     private let session = AVCaptureSession()
     private let request = VNDetectFaceLandmarksRequest()
     private var smoother = VisualSmoother()
+    private weak var videoWriter: SessionVideoWriter?
     private let receive: @Sendable (TimeInterval, Bool, VisualSample?, FaceLandmarks?) -> Void
 
     init(receive: @escaping @Sendable (TimeInterval, Bool, VisualSample?, FaceLandmarks?) -> Void) {
@@ -138,6 +143,10 @@ private final class LipCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDel
         }
         session.startRunning()
         return session.isRunning ? nil : "无法启动摄像头。"
+    }
+
+    func recordVideo(to writer: SessionVideoWriter) {
+        Self.queue.async { self.videoWriter = writer }
     }
 
     private func configure(_ device: AVCaptureDevice) throws {
@@ -177,6 +186,7 @@ private final class LipCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDel
         } ?? pts
         let time = CMTimeGetSeconds(hostTime)
         guard time.isFinite else { return }
+        videoWriter?.append(buffer, hostSeconds: time)
 
         do {
             try VNImageRequestHandler(cvPixelBuffer: image, orientation: .up).perform([request])

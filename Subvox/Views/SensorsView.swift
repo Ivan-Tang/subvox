@@ -59,6 +59,7 @@ struct SensorsView: View {
 }
 
 private struct VisionCard: View {
+    @Environment(AppModel.self) private var model
     let vision: VisionService
 
     private var status: String {
@@ -74,7 +75,7 @@ private struct VisionCard: View {
                     Button(vision.isRunning ? "Stop Camera" : "Start Camera") {
                         Task { await vision.toggle() }
                     }
-                    .disabled(vision.isStarting)
+                    .disabled(vision.isStarting || model.recorder.isRecordingVideo)
                     Text(status).foregroundStyle(.secondary)
                 }
                 if let error = vision.error {
@@ -160,13 +161,14 @@ private struct RecordingCard: View {
                     .textFieldStyle(.roundedBorder)
                 HStack {
                     Button {
-                        recorder.isRecording ? recorder.stop() : recorder.start(audio: model.audio)
+                        recorder.isRecording ? recorder.stop() : recorder.start(audio: model.audio, vision: model.vision)
                     } label: {
                         Label(recorder.isRecording ? "Stop" : "Record",
                               systemImage: recorder.isRecording ? "stop.fill" : "record.circle")
                     }
                     .tint(recorder.isRecording ? .red : .accentColor)
                     .buttonStyle(.borderedProminent)
+                    .disabled(recorder.isFinalizing)
 
                     if recorder.isRecording, let startedAt = recorder.startedAt {
                         Text(startedAt, style: .timer).monospacedDigit()
@@ -178,9 +180,14 @@ private struct RecordingCard: View {
                         Button("Show Last Session") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                     }
                 }
-                Text(model.audio.isRunning
-                     ? "Motion + audio will be recorded. While recording, hold Space to mark each utterance."
-                     : "Motion only — start the mic above to also record audio. Hold Space to mark each utterance.")
+                Toggle("Save camera video locally", isOn: $recorder.includeVideo)
+                    .disabled(recorder.isRecording || recorder.isFinalizing)
+                if recorder.isFinalizing {
+                    Text("Saving camera video…")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Text("Hold Space to mark each utterance. Audio is saved when the microphone is running.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if let error = recorder.error {

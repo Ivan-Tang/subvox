@@ -7,6 +7,7 @@ import Observation
 /// Output: ~/Documents/Subvox/Sessions/<timestamp>-<condition>/
 ///   motion.csv  — every headphone-motion sample, t relative to session start
 ///   audio.caf   — microphone audio (if the mic is running)
+///   video.mov   — local camera movie, if explicitly enabled
 ///   events.csv  — captured segments with their label / prediction
 ///   meta.json   — condition, prompt, clock offsets
 @MainActor @Observable
@@ -27,7 +28,10 @@ final class SessionRecorder {
 
     var condition: Condition = .silent
     var prompt = ""
+    var includeVideo = false
     private(set) var isRecording = false
+    private(set) var isFinalizing = false
+    var isRecordingVideo: Bool { isRecording && includeVideo }
     private(set) var startedAt: Date?
     private(set) var motionCount = 0
     private(set) var eventCount = 0
@@ -43,16 +47,22 @@ final class SessionRecorder {
     @ObservationIgnored private var motionHandle: FileHandle?
     @ObservationIgnored private var eventsHandle: FileHandle?
     @ObservationIgnored private var audioWriter: AudioFileWriter?
+    @ObservationIgnored private var videoWriter: SessionVideoWriter?
     @ObservationIgnored private var sinkID: UUID?
     @ObservationIgnored private weak var sink: AudioSink?
     @ObservationIgnored private var audioDeviceName: String?
 
-    func start(audio: AudioService) {
-        guard !isRecording else { return }
+    func start(audio: AudioService, vision: VisionService) {
+        guard !isRecording, !isFinalizing else { return }
         error = nil
+        guard !includeVideo || vision.isRunning else {
+            error = "Start the camera in Sensors before recording camera video."
+            return
+        }
         let stamp = Date().formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false))
             .replacingOccurrences(of: ":", with: "")
-        let dir = Self.root.appending(path: "\(stamp)-\(condition.slug)", directoryHint: .isDirectory)
+        let dir = Self.root.appending(path: "\(stamp)-\(UUID().uuidString.prefix(8))-\(condition.slug)",
+                                     directoryHint: .isDirectory)
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             motionHandle = try Self.makeFile(dir.appending(path: "motion.csv"), header: MotionSample.csvHeader)
@@ -67,6 +77,13 @@ final class SessionRecorder {
         startedAt = Date()
         motionCount = 0
         eventCount = 0
+        audioDeviceName = nil
+
+        if includeVideo {
+            let writer = SessionVideoWriter(url: dir.appending(path: "video.mov"), startUptime: startUptime)
+            videoWriter = writer
+            vision.recordVideo(to: writer)
+        }
 
         if audio.isRunning {
             let writer = AudioFileWriter(url: dir.appending(path: "audio.caf"))
@@ -81,6 +98,9 @@ final class SessionRecorder {
     func stop() {
         guard isRecording, let directory else { return }
         isRecording = false
+        let movie = videoWriter
+        movie?.stopAcceptingFrames()
+        videoWriter = nil
         if let sinkID { sink?.remove(sinkID) }
         sinkID = nil
         let audioInfo = audioWriter?.finish()
@@ -90,7 +110,7 @@ final class SessionRecorder {
         motionHandle = nil
         eventsHandle = nil
 
-        let meta: [String: Any] = [
+        let metadata: [String: Any] = [
             "condition": condition.rawValue,
             "prompt": prompt,
             "startedAt": startedAt?.ISO8601Format() ?? "",
@@ -101,13 +121,37 @@ final class SessionRecorder {
             "audioDevice": audioDeviceName ?? NSNull(),
             "audioSampleRate": audioInfo?.sampleRate ?? NSNull(),
             "audioStartOffsetSeconds": audioInfo?.firstHostSeconds.map { $0 - startUptime } ?? NSNull(),
-            "note": "Motion t and audioStartOffsetSeconds are relative to startUptime (seconds since boot).",
+            "note": "Motion and event times, audioStartOffsetSeconds, and videoStartOffsetSeconds are seconds relative to startUptime.",
         ]
-        if let data = try? JSONSerialization.data(withJSONObject: meta, options: [.prettyPrinted, .sortedKeys]) {
-            try? data.write(to: directory.appending(path: "meta.json"))
+        self.directory = nil
+        guard let movie else {
+            saveMetadata(metadata, in: directory)
+            return
+        }
+        isFinalizing = true
+        let origin = startUptime
+        Task {
+            let video = await movie.finish()
+            var meta = metadata
+            meta["videoFile"] = video.error == nil ? "video.mov" as Any : NSNull()
+            meta["videoStartOffsetSeconds"] = video.firstHostSeconds.map { $0 - origin } ?? NSNull()
+            meta["videoLastFrameSeconds"] = video.lastHostSeconds.map { $0 - origin } ?? NSNull()
+            meta["videoFrames"] = video.frames
+            meta["videoError"] = video.error ?? NSNull()
+            error = video.error
+            saveMetadata(meta, in: directory)
+            isFinalizing = false
+        }
+    }
+
+    private func saveMetadata(_ metadata: [String: Any], in directory: URL) {
+        do {
+            let data = try JSONSerialization.data(withJSONObject: metadata, options: [.prettyPrinted, .sortedKeys])
+            try data.write(to: directory.appending(path: "meta.json"), options: .atomic)
+        } catch {
+            self.error = error.localizedDescription
         }
         lastSessionURL = directory
-        self.directory = nil
     }
 
     func record(_ sample: MotionSample) {

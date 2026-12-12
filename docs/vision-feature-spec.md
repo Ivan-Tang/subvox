@@ -19,7 +19,7 @@
 - 不做端到端深度学习/序列模型；
 - 不替换 DTW 和 1-NN 分类器；
 - 不改 `CaptureController` 的分段算法；
-- 不做摄像头画面的持久化录制（只存几何特征）；
+- 常规采集只保存几何特征。实验录制的视频保存选项见 [视觉基线实验](visual-baselines.md)；
 - 不处理多张人脸，只取画面中面积最大的人脸。
 
 ## 3. 数据流
@@ -202,7 +202,7 @@ if includeVisual, let v = s.visual {
 
 ```xml
 <key>NSCameraUsageDescription</key>
-<string>Subvox 使用摄像头提取唇部几何特征，与头部运动数据融合，用于无声口型识别研究。画面仅在本地处理，不会保存或上传。</string>
+<string>Subvox 使用摄像头提取唇部几何特征，与头部运动数据融合，用于无声口型识别研究。画面在本机处理。仅在你启用实验视频录制时保存到本机。</string>
 ```
 
 ## 5. 分阶段任务
