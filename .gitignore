@@ -3,3 +3,4 @@ build/
 DerivedData/
 .DS_Store
 xcuserdata/
+experiments/__pycache__/

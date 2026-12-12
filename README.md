@@ -39,10 +39,11 @@ Requires macOS 14+, AirPods Pro or another headphone that supports head tracking
 
 ## Experiment protocol
 
-Use **Record Session** in the toolbar or on the Sensors screen. Recordings go to `~/Documents/Subvox/Sessions/<timestamp>-<condition>/`:
+Use **Record Session** in the toolbar or on the Sensors screen. Recordings go to `~/Documents/Subvox/Sessions/<timestamp>-<session-id>-<condition>/`:
 
 - `motion.csv`: every motion sample. `t` is seconds from session start.
 - `audio.caf`: microphone audio, if the mic is running.
+- `video.mov`: camera video when **Save camera video locally** is enabled in Sensors.
 - `events.csv`: every Space-held segment, with its label or prediction.
 - `meta.json`: condition, prompt, and the audio start offset for aligning audio with motion.
 
@@ -51,6 +52,7 @@ Suggested runs: the same 5-word script under **Normal speech**, **Whisper** and 
 The training set lives at `~/Library/Application Support/Subvox/dataset.json`.
 
 摄像头采集、Vision 特征开关及 `motion.csv` 视觉列的使用说明见 [Vision 使用说明](docs/vision-usage.md)。
+中文纯视觉基线、同步录制和离线评估流程见 [视觉基线实验](docs/visual-baselines.md)。
 
 ## Known limits
 
