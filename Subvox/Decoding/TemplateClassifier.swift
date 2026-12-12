@@ -38,25 +38,30 @@ struct TemplateClassifier: Sendable {
     let featureSet: FeatureSet
     private let entries: [(label: String, frames: [[Double]])]
     private let scales: [Double]
+    private let trimUsingMotion: Bool
 
     var labels: [String] { Array(Set(entries.map(\.label))).sorted() }
 
-    init?(templates: [Template], featureSet: FeatureSet) {
+    init?(templates: [Template], featureSet: FeatureSet, trimUsingMotion: Bool = true) {
         guard !featureSet.isEmpty else { return nil }
         let eligible = featureSet.contains(.visual)
             ? templates.filter(\.hasSufficientVisual)
             : templates
         guard Set(eligible.map(\.label)).count >= 2 else { return nil }
-        let raw = eligible.map { MotionFeatures.frames(MotionFeatures.trim($0.samples), set: featureSet) }
+        let raw = eligible.map {
+            MotionFeatures.frames(trimUsingMotion ? MotionFeatures.trim($0.samples) : $0.samples, set: featureSet)
+        }
         let scales = MotionFeatures.channelScales(raw)
         self.featureSet = featureSet
+        self.trimUsingMotion = trimUsingMotion
         self.scales = scales
         self.entries = zip(eligible, raw).map { ($0.label, MotionFeatures.scaled($1, by: scales)) }
     }
 
     func rank(_ samples: [MotionSample]) -> [RankedLabel] {
         let query = MotionFeatures.scaled(
-            MotionFeatures.frames(MotionFeatures.trim(samples), set: featureSet), by: scales)
+            MotionFeatures.frames(trimUsingMotion ? MotionFeatures.trim(samples) : samples, set: featureSet),
+            by: scales)
         var best: [String: Double] = [:]
         for entry in entries {
             let d = DTW.distance(query, entry.frames)
